@@ -1,0 +1,336 @@
+---
+title: "r_logistics_regression_project"
+author: "Anshal Majmudar"
+date: "2026-08-11"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+# Hi! Let us work on something that is very common in healthcare and data science which is logistics regression. Here will look at the prediction of a binary outcome of a variable. Meaning, yes/no, 1/0 of something happening. We will use a heart attack dataset that was made in Excel by me for performing logistics regression with it. Let us load the libraries and dataset that we want to use! 
+librarian::shelf(dplyr, tidyr, naniar, janitor, caret, ROCR, plotly)
+
+heart_attack_data = read.csv("heart_attack_dataset.csv")
+heart_attack_data
+
+# We need to check for NA values! 
+miss_var_summary(heart_attack_data) # Let us drop these NA columns! 
+heart_attack_data = heart_attack_data %>%
+  remove_empty("cols")
+heart_attack_data
+
+# We are not done yet. We need to convert all categorical variables to factors. But first let us convert the dataset into a tibble! 
+heart_attack_data = tibble(heart_attack_data)
+heart_attack_data
+
+heart_attack_data$previous_attack = as.factor(heart_attack_data$previous_attack)
+heart_attack_data$gender = as.factor(heart_attack_data$gender)
+
+# Let us check if we did it correctly! 
+contrasts(heart_attack_data$previous_attack) # Yes!
+contrasts(heart_attack_data$gender) # Yes! 
+
+# This is always the first step in logistics regression - converting the categorical variables into factor variables.
+
+# Great! Now we run a logistics regression! 
+# A. Basic Logistics Regression - glm()
+# In order for us to run the logistics regression test, we use glm() from base R. Let us run first, previous_attack against cholesterol_level! 
+heart_att_lgr = glm(previous_attack ~ cholesterol_levels, data = heart_attack_data, family = "binomial")
+summary(heart_att_lgr)$coefficients # This $coefficients, is useful in just finding the values you want to work with! 
+
+# A. 1. As we can see, the intercept is negative, but we need to use exp and 1/exp() (for negative numbers) to convert it into Odds for better interpretation! 
+exp(-19.98981862)
+
+# Since the Odds < 1, we take the inverse of exp - "1/exp()" (i.e., the probability of something not occurring over it occurring)
+
+1/exp(-19.98981862)
+
+# 480,250,605
+
+# What do we find? We find that the Intercept, that when cholesterol levels = 0, the patient having a heart attack again is 480,250,605 millions times more likely NOT to happen. 
+
+# A. 2. We can use exp() for the co-efficient for cholesterol_levels for better interpretation! 
+exp(coef(heart_att_lgr)[2]) # We want to find the second value in the coefficients table, to perform exp() on. You can use [3], [4], etc, for a glm() with more predictor variables! 
+
+# 1.077365
+# Using 100∗(eβ−1) for Log Odds to Odds conversion: 
+100 * (1.077365 - 1)
+
+# 7.7365. Rounded, we can put it as 7.7.
+
+# We find that for every one unit increase in cholesterol_levels, the Odds of a patient having another heart attack increases by 7.7% which is quite a large risk! 
+
+# B. But what if we added more predictors to the glm()? Let us see how blood pressure factors into this equation! 
+heart_att_lgr_bp = glm(previous_attack ~ cholesterol_levels + bp_rate, 
+                       data = heart_attack_data, 
+                       family = "binomial")
+summary(heart_att_lgr_bp)$coefficients
+
+# Do exp() on all Intercept, coefficients! 
+# Intercept 
+1/exp(-56.64500455) # 3.986694e+24
+
+# cholesterol_levels 
+exp(0.07207956) #  1.074741
+100 * (1.074741 - 1) # 7.4741
+
+# bp_rate 
+exp( 0.23972110) # 1.270895
+100 * (1.270895 - 1) # 27.0895
+
+
+# What did we find here? 
+# B. 1. We find that when both cholesterol_levels, and bp_rate = 0, the odds of patient having a heart attack again, is 3.986694e+24 times more likely NOT to happen. 
+
+# We found that for every one unit increase in cholesterol_levels, the odds of the patient having a heart attack again increase by 7.5%, assuming bp_rate is held constant. 
+# We found that for every one unit increase in bp_rate, the odds of the patient having a heart attack again increase by 27.09%, assuming cholesterol_levels is held constant. 
+# Note: We say that "For every one unit increase in X, the odds of Y having XYZ increase by X%, while holding the other coefficient constant"
+
+# C. Now what if we add Gender, another categorical variable, into the mix? We want to see who has a higher chance of having a heart attack again with the other predictor variables! 
+heart_att_lgr_g = glm(previous_attack ~ cholesterol_levels + bp_rate + gender, 
+                      data = heart_attack_data, 
+                      family = "binomial")
+summary(heart_att_lgr_g)$coefficients
+
+
+# Do exp() on all Intercept, coefficients! 
+# Intercept 
+1/exp(-57.91980848) # 1.426439e+25
+
+# cholesterol_levels 
+exp(0.07145883) #  1.074074
+100 * (1.074074 - 1) # 7.4741
+
+# bp_rate 
+exp(0.25123081) # 1.285607
+100 * (1.285607 - 1) # 28.5607
+
+# genderMale - Female patients
+1/exp(-0.71342015) # 2.04096
+100 * (2.04096 - 1) # 104.096
+
+# genderMale - Male patients 
+exp(-0.71342015) # 0.4899656
+100 * (0.4899656 - 1) # -51.00344 
+
+# What did we find here? 
+# C. 1. We find that when both cholesterol_levels, bp_rate, and genderFemale = 0, the odds of Female patient having a heart attack again, is 1.426439e+25 higher odds NOT to happen. 
+
+# We found that for every one unit increase in cholesterol_levels, the odds of the patient having a heart attack again increase by 7.5%, assuming bp_rate is held constant. 
+# We found that for every one unit increase in bp_rate, the odds of the patient having a heart attack again increase by 28.6%, assuming cholesterol_levels is held constant.
+# We found that for every one unit increase in genderMale, the odds of Female patients having a heart attack again increase by 104.096%, assuming bp_rate and cholesterol_levels are held constant.
+# We found that for every one unit increase in genderMale, the odds of Male patients having a heart attack again decrease by 51%, assuming bp_rate and cholesterol_levels are held constant.  
+```
+
+```{r}
+# Machine Learning - Logistics Regression 
+# Let us do a small, training and testing data sample from our dataset.
+# A. Creating Training/Testing Split
+heart_attack_data = mutate(heart_attack_data, patID = row_number())
+
+train = slice_sample(heart_attack_data, prop = .7, replace = FALSE) # 70% Training
+test = filter(heart_attack_data, !patID %in% train$patID) # Remaining 30% Testing for patID
+
+# Make sure to turn all categorical/numeric (i.e., YES/NO, 1/0, etc) into factor variables using as.factor - we have done so above, but repeat this step in testing/training data
+# dataset$var = as.factor(dataset$var)
+
+ml_heart_attack_lgr = glm(previous_attack ~ cholesterol_levels, 
+                          data = train, 
+                          family = "binomial")
+summary(ml_heart_attack_lgr)$coefficients
+
+# Wow. This is completely different than the first intercept and coefficient we encountered in our original glm dataset. When cholesterol_levels = 0, it is 508,321,714 higher odds a patient will NOT get another heart attacl. When there is a one unit change in cholesterol_levels, the odds of a patient having another heart attack increases by 7.78%. 
+
+# Finding the odds for Intercept and coefficient
+# Intercept 
+1/exp(-20.04662510) # 508321714
+
+# cholesterol_levels
+exp(0.07490187) # 1.077778
+100 * (1.077778 - 1) # 7.7778
+
+# Let us do this once more, but with all the predictor variables! 
+ml_heart_attack_lgr_pred = glm(previous_attack ~ cholesterol_levels + bp_rate + gender, 
+                          data = train, 
+                          family = "binomial")
+summary(ml_heart_attack_lgr_pred)$coefficients
+
+# B. Finding the odds for Intercept and coefficients
+# Intercept 
+1/exp(-54.18651280) # 3.411171e+23
+
+# cholesterol_levels
+exp(0.06767819) # 1.070021
+100 * (1.070021 - 1) # 7.0021
+
+# bp_rate 
+exp(0.23363327) # 1.263181
+100 * (1.263181 - 1) # 26.3181
+
+# genderMale 
+exp(-0.76799323) # 0.4639432
+100 * (0.4639432 - 1) # -53.60568
+
+# genderFemale 
+1/exp(-0.76799323) # 2.155436
+100 * (2.155436 - 1) # 115.5436
+
+# When cholesterol_levels, bp_rate, and genderFemale = 0, it is 3.411171e+23 higher odds of Female patients NOT having another heart attack.
+# For every one unit increase in cholesterol levels, the odds of a patient having another heart attack increase by 7%
+# For every one unit increase in bp rate, the odds of a patient having another heart attack increase by 26.31%
+# For every one unit increase in genderMale, the odds of Male patients having another heart attack decrease by 53.6% 
+# For every one unit increase in genderFemale, the odds of Female patients having another heart attack increase by 115.54% 
+
+# C. Let us explore how our model is performing with this new data! 
+prediction_lgr_ha = predict(ml_heart_attack_lgr_pred, newdata = train, type = "response")
+head(prediction_lgr_ha, 10) # We want to see the first ten results of the prediction
+
+# Let us check the accuracy of the prediction via confusionMatrix. We will use the caret package for this! 
+prediction_lgr_ha_n = if_else(prediction_lgr_ha > 0.5, 1, 0)
+confusionMatrix(data = factor(prediction_lgr_ha_n),
+                reference = factor(train$previous_attack), positive = "1")
+
+# What did we find here? 
+# C. 1. Prediction/Reference: I
+# 0/0 - True Negative (No Attack); 
+# The model predicted the patient had no attack (0), and the patient truly had no attack with 94 true negatives
+
+# 0/1 - False Negative (No Attack/Attack);
+# The model predicted that the patient had no attack (0), but the patient had an attack (1) with 11 false negatives
+
+# 1/1 - True Positive (Attack);
+# The model predicted the patient had an attack (1), and the patient truly had an attack with 95 true positives 
+
+# 1/0  - False Positive (Attack/No Attack)
+# The model predicted the patient had an attack (1), but the patient did not have an attack (0) with 10 false postives
+
+# C. 2. Accuracy
+# Our model predicted with 90 percent accuracy (0.9). Based on the 95% Confidence Interval, should this model be run multiple times, the overall accuracy will fall between the range of (0.8512, 0.937)
+# Kappa : 0.8; We compared to how our model performed compared to a model that guessed randomly - our score iterates that it performed excellently
+
+# C. 3. Sensitivity, Specificity 
+# Our Sensitivity rate being 0.8962, also known as True Positive Rate, indicates that our model accurately predicted a patient having another heart attack, 89.62% of the time. 
+# Our Specificity rate being 0.9038, also known as True Negative Rate, indicated that our model accurately predicted a patient not having another heart attack, 90.38% of the time. 
+
+# C. 4. Pos Pred Value
+# Our Positive Prediction Value, also known as Precision, indicated that every time our model predicts a 1 and lets off an alarm, it is correct 90.48% of the time. 
+
+# Statistical Checkpoints 
+# No Information Rate; This just tells use what the model accuracy would be like if it did not perform machine learning and instead just took 1 values for each patient! 
+# Our p-value < 0.05 shows the model is highly statistically significant! 
+# Mcnemar's Test P-Value being 1 means we are checking if the model has any significant bias towards making one specific type of error over the other - our p-value being 1 means: our misclassification are evenly balanced (i.e., instead of having more false positive over false negative, they are evenly balanced out)! 
+
+# D. ROC/AUC and Performance Objects
+# ROC - Let us plot an ROC curve 
+prediction_lgr_ha_roc = predict(ml_heart_attack_lgr_pred, newdata = train, type = "response")
+pr_previous_attacks = prediction(prediction_lgr_ha_roc, train$previous_attack)
+prf_previous_attacks = performance(pr_previous_attacks, measure = "tpr", x.measure = "fpr")
+plot(prf_previous_attacks, colorize = TRUE, lwd=3)
+
+# We have achieved a perfect True Positive score of 100% and mostly staying flat across the top, a False Negative score of 0%. But, we want better accuracy in our ROC, which is why we need to use Performance Object to do so. 
+
+# Performance Objects
+# Lets see if I can get the point closest to TPR of 1 and FPR of 0 using a performance object. Here we try and get our Sensitivity (True Positive Rate of the model) and Specificity (True Negative Rate of the model) in more balance 
+cost_previous_attacks_perf = performance(pr_previous_attacks, "cost")
+cutoff = pr_previous_attacks@cutoffs[[1]][which.min(cost_previous_attacks_perf@y.values[[1]])]
+
+# Let us run the prediction once more with cutoff! 
+prediction_lgr_ha_roc_n = predict(ml_heart_attack_lgr_pred, newdata = train, type = "response")
+prediction_lgr_ha_roc_n = if_else(prediction_lgr_ha_roc_n > cutoff, 1, 0)
+confusionMatrix(data = factor(prediction_lgr_ha_roc_n), 
+                reference = factor(train$previous_attack),
+                positive = "1")
+
+# We found that our data became slightly more accurate! It eliminated all False Positive, but raised more False Negative, allowing for more bias in significant errors!
+
+# AUC - Let us plot an AUC curve - the area under ROC Curve
+# AUC = 0.5 means it is BAD 
+# AUC = 1 means it is GOOD
+prediction_lgr_ha_auc = predict(ml_heart_attack_lgr_pred, newdata = train, type = "response")
+pr_previous_attacks_auc = prediction(prediction_lgr_ha_auc, train$previous_attack)
+prf_previous_attacks_auc = performance(pr_previous_attacks_auc, measure = "auc") 
+
+# To get exact value 
+prf_previous_attacks_auc@y.values[[1]]
+
+# We found a value close to 1, so our AUC curve is good! 
+# We performed these tests on our train data, now let us perform the same tests on our test data! 
+prediction_lgr_ha = predict(ml_heart_attack_lgr_pred, newdata = test, type = "response")
+head(prediction_lgr_ha, 10) # We want to see the first ten results of the prediction
+
+# Let us check the accuracy of the prediction via confusionMatrix. We will use the caret package for this! 
+prediction_lgr_ha_n = if_else(prediction_lgr_ha > 0.5, 1, 0)
+confusionMatrix(data = factor(prediction_lgr_ha_n),
+                reference = factor(test$previous_attack), positive = "1")
+
+# What did we find here? 
+# C. 1. Prediction/Reference: I
+# 0/0 - True Negative (No Attack); 
+# The model predicted the patient had no attack (0), and the patient truly had no attack with 47 true negatives
+
+# 0/1 - False Negative (No Attack/Attack);
+# The model predicted that the patient had no attack (0), but the patient had an attack (1) with 4 false negatives
+
+# 1/1 - True Positive (Attack);
+# The model predicted the patient had an attack (1), and the patient truly had an attack with 38 true positives 
+
+# 1/0  - False Positive (Attack/No Attack)
+# The model predicted the patient had an attack (1), but the patient did not have an attack (0) with 1 false postives
+
+# C. 2. Accuracy
+# Our model predicted with 94 percent accuracy (0.9444). Based on the 95% Confidence Interval, should this model be run multiple times, the overall accuracy will fall between the range of (0.8751, 0.9817)
+# Kappa : 0.88; We compared to how our model performed compared to a model that guessed randomly - our score iterates that it performed excellently
+
+# C. 3. Sensitivity, Specificity 
+# Our Sensitivity rate being 0.9048, also known as True Positive Rate, indicates that our model accurately predicted a patient having another heart attack, 90.48% of the time. 
+# Our Specificity rate being 0.9792, also known as True Negative Rate, indicated that our model accurately predicted a patient not having another heart attack, 97.92% of the time. 
+
+# C. 4. Pos Pred Value
+# Our Positive Prediction Value, also known as Precision, indicated that every time our model predicts a 1 and lets off an alarm, it is correct 97.44% of the time. 
+
+# Statistical Checkpoints 
+# No Information Rate; This just tells use what the model accuracy would be like if it did not perform machine learning and instead just took 1 values for each patient! Our model's 94.44% is superior to the 53.33%! 
+# Our p-value < 0.05 shows the model is highly statistically significant! 
+# Mcnemar's Test P-Value being 1 means we are checking if the model has any significant bias towards making one specific type of error over the other - our p-value being 0.3711 means: our misclassification are evenly balanced (i.e., instead of having more false positive over false negative, they are evenly balanced out)! 
+
+# D. ROC/AUC and Performance Objects
+# ROC - Let us plot an ROC curve 
+prediction_lgr_ha_roc = predict(ml_heart_attack_lgr_pred, newdata = test, type = "response")
+pr_previous_attacks = prediction(prediction_lgr_ha_roc, test$previous_attack)
+prf_previous_attacks = performance(pr_previous_attacks, measure = "tpr", x.measure = "fpr")
+plot(prf_previous_attacks, colorize = TRUE, lwd=3)
+
+# We have achieved a perfect True Positive score of 100% and mostly staying flat across the top, a False Negative score of almost 0%. But, we want better accuracy in our ROC, which is why we need to use Performance Object to do so. 
+
+# Performance Objects
+# Lets see if I can get the point closest to TPR of 1 and FPR of 0 using a performance object. Here we try and get our Sensitivity (True Positive Rate of the model) and Specificity (True Negative Rate of the model) in more balance 
+cost_previous_attacks_perf = performance(pr_previous_attacks, "cost")
+cutoff = pr_previous_attacks@cutoffs[[1]][which.min(cost_previous_attacks_perf@y.values[[1]])]
+
+# Let us run the prediction once more with cutoff! 
+prediction_lgr_ha_roc_n = predict(ml_heart_attack_lgr_pred, newdata = test, type = "response")
+prediction_lgr_ha_roc_n = if_else(prediction_lgr_ha_roc_n > cutoff, 1, 0)
+confusionMatrix(data = factor(prediction_lgr_ha_roc_n), 
+                reference = factor(test$previous_attack),
+                positive = "1")
+
+# We found that our data accuracy remained the same! It eliminated all False Positive, but raised more False Negative, allowing for more bias in significant errors!
+
+# AUC - Let us plot an AUC curve - the area under ROC Curve
+# AUC = 0.5 means it is BAD 
+# AUC = 1 means it is GOOD
+prediction_lgr_ha_auc = predict(ml_heart_attack_lgr_pred, newdata = test, type = "response")
+pr_previous_attacks_auc = prediction(prediction_lgr_ha_auc, test$previous_attack)
+prf_previous_attacks_auc = performance(pr_previous_attacks_auc, measure = "auc") 
+
+# To get exact value 
+prf_previous_attacks_auc@y.values[[1]]
+
+# We found a value close to 1, so our AUC curve is good! 
+
+# Thank you for watching all the way and some feedback would be much appreciated! 
+```
+
